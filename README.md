@@ -1,5 +1,19 @@
 # REAPER Editing Effects
 
+## Video demos
+
+Select an animated preview to open the full MP4.
+
+| LiveGrade: transitions and titles · 0:20 | LiveGrade: live controls · 0:17 |
+| --- | --- |
+| [![Mosaic transition between two guitar clips with a gold Retro 3D title](demo/transitions.webp)](demo/LiveGrade-Transitions.mp4) | [![Moving the AFTER HOURS title during playback in REAPER](demo/livegrade.webp)](demo/LiveGrade-in-REAPER.mp4) |
+| [Watch four transitions](demo/LiveGrade-Transitions.mp4) with different title styles. | [Adjust color and edit text](demo/LiveGrade-in-REAPER.mp4) while the video plays. |
+| **Bloodshot: REAPER walkthrough · 0:36** | **Bloodshot: before and after · 0:22** |
+| [![Running the Bloodshot action and entering an effect in REAPER](demo/walkthrough.webp)](demo/REAPER-Bloodshot-Walkthrough.mp4) | [![Moving divider comparing the original guitar footage with the Cool effect](demo/bloodshot.webp)](demo/REAPER-Bloodshot.mp4) |
+| [Follow the walkthrough](demo/REAPER-Bloodshot-Walkthrough.mp4) to render a new take, compare it and undo. | [Compare six effects](demo/REAPER-Bloodshot.mp4) against the original footage. |
+
+Try the effects on the AI-generated source clips: [striped guitar](demo/Media/Shark.mp4), [purple V](demo/Media/Violet.mp4) and [red guitar](demo/guitar.mp4).
+
 ## LiveGrade: interactive video and titles
 
 Open [the example project](demo/LiveGrade.rpp) or [watch the REAPER recording](demo/LiveGrade-in-REAPER.mp4). The project uses a silent AI-generated guitar clip in `demo/Media`. Keep that directory beside the project.
