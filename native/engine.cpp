@@ -15,7 +15,10 @@ struct Push {
   float exposure, contrast, saturation, warmth, vignette, opacity, backing, wet;
   int mode, bw, bh;
   float progress, softness, reveal;
+  int look;
+  float mix, scale, time;
 };
+static_assert(sizeof(Push) <= 128);
 struct Buffer {
   vk::UniqueDeviceMemory memory;
   vk::UniqueBuffer handle;
@@ -283,7 +286,11 @@ void Engine::render(const void *input, void *output, int w, int h, int inPitch, 
               second.data ? second.height : 0,
               g.progress,
               g.softness,
-              g.reveal});
+              g.reveal,
+              g.look,
+              g.mix,
+              g.scale,
+              g.time});
   for (int y = 0; y < h; y++)
     std::memcpy(static_cast<char *>(output) + size_t(y) * outPitch,
                 static_cast<const char *>(v.dst.data) + size_t(y) * w * 4, w * 4);

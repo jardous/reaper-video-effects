@@ -4,6 +4,66 @@
 #include <vector>
 
 namespace {
+/** @brief Exercise bypass, animation, frame seeking, mix and alpha on an odd-sized patterned image. */
+TEST(Video, CreativeEffects) {
+  Engine e;
+  constexpr int w = 129, h = 91;
+  std::vector<unsigned> input(w * h), out(w * h), first(w * h);
+  for (int i = 0; i < w * h; i++)
+    input[i] = 0x7f000000u | ((i * 539117u) & 0xffffffu);
+  Grade g;
+  for (int look = 1; look <= 8; look++) {
+    SCOPED_TRACE(look);
+    g.look = look;
+    g.mix = 0;
+    e.render(input.data(), out.data(), w, h, w * 4, w * 4, g, "");
+    ASSERT_EQ(input, out);
+    g.mix = 1;
+    g.time = 0;
+    e.render(input.data(), first.data(), w, h, w * 4, w * 4, g, "");
+    EXPECT_NE(input, first);
+    g.time = 1.75;
+    e.render(input.data(), out.data(), w, h, w * 4, w * 4, g, "");
+    if (look == 6 || look == 7)
+      EXPECT_EQ(first, out);
+    else
+      EXPECT_NE(first, out);
+    g.time = 0;
+    e.render(input.data(), out.data(), w, h, w * 4, w * 4, g, "");
+    EXPECT_EQ(out, first);
+    g.mix = .5;
+    e.render(input.data(), out.data(), w, h, w * 4, w * 4, g, "");
+    for (int i = 0; i < w * h; i++) {
+      ASSERT_EQ(out[i] >> 24, 0x7fu);
+      ASSERT_NEAR(float(out[i] & 255), .5f * ((first[i] & 255) + (input[i] & 255)), 1);
+    }
+  }
+}
+
+/** @brief Measure real two-input dispatches with a styled title at 720p. */
+TEST(Video, CreativeTiming) {
+  Engine e;
+  constexpr int w = 1280, h = 720;
+  std::vector<unsigned> src(w * h, 0xffc88270u), dst(w * h), other(w * h, 0xff1055eau);
+  SecondFrame next{other.data(), w, h, w * 4};
+  Grade g;
+  g.transition = 4;
+  g.progress = .5;
+  g.style = 3;
+  g.ink = 1;
+  for (int i = 1; i <= 8; i++) {
+    g.look = i;
+    e.render(src.data(), dst.data(), w, h, w * 4, w * 4, g, "LIVE", next);
+    auto start = std::chrono::steady_clock::now();
+    for (int j = 0; j < 12; j++) {
+      g.time = j / 24.f;
+      e.render(src.data(), dst.data(), w, h, w * 4, w * 4, g, "LIVE", next);
+    }
+    double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    std::printf("720p effect %d + liquid wave + neon: %.2f ms/frame\n", i, ms / 12);
+  }
+}
 /** @brief Verify exact transition endpoints, black destination, repeatability and padded image rows. */
 TEST(Video, Transitions) {
   Engine e;

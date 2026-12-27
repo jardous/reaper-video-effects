@@ -7,6 +7,8 @@ struct Grade {
   float opacity = 1, backing = .6f, wet = 1, x = .5f, y = .88f, size = .08f;
   int style = 0, ink = 0, transition = 0;
   float progress = 0, softness = .25f, reveal = 1;
+  int look = 0;
+  float mix = 1, scale = .5f, time = 0;
 };
 
 struct SecondFrame {

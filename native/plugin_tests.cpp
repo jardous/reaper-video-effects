@@ -51,6 +51,8 @@ TEST(Plugin, ProjectState) {
   f.values[Size] = .23;
   f.values[Style] = .5;
   f.values[Transition] = 7. / 9;
+  f.values[Look] = .75;
+  f.values[Speed] = .17;
   Stream stream;
   clap_ostream_t out{&stream, Stream::write};
   clap_istream_t in{&stream, Stream::read};
@@ -58,10 +60,20 @@ TEST(Plugin, ProjectState) {
   f.text.clear();
   f.values[Size] = .9;
   f.values[Transition] = 0;
+  f.values[Look] = 0;
   ASSERT_TRUE(load(&f.plugin, &in));
   EXPECT_EQ(f.text, "Příliš žluťoučký");
   EXPECT_DOUBLE_EQ(f.values[Size].load(), .23);
   EXPECT_DOUBLE_EQ(f.values[Transition].load(), 7. / 9);
+  EXPECT_DOUBLE_EQ(f.values[Look].load(), .75);
+  EXPECT_DOUBLE_EQ(f.values[Speed].load(), .17);
+  stream.position = 0;
+  stream.data[3] = '2';
+  stream.data.resize(offsetof(Saved, extra) + (Look - Style) * sizeof(double));
+  ASSERT_TRUE(load(&f.plugin, &in));
+  EXPECT_DOUBLE_EQ(f.values[Transition].load(), 7. / 9);
+  EXPECT_DOUBLE_EQ(f.values[Look].load(), 0);
+  EXPECT_DOUBLE_EQ(f.values[Speed].load(), .5);
   stream.position = 0;
   stream.data[3] = '1';
   stream.data.resize(offsetof(Saved, extra));
@@ -89,6 +101,7 @@ TEST(Plugin, Menus) {
       double parsed = -1;
       ASSERT_TRUE(parse(nullptr, id, buf, &parsed));
       EXPECT_EQ(parsed, value);
+      EXPECT_EQ(choice(id, normalized(id, value)), value);
     }
   }
 }

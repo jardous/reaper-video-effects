@@ -35,7 +35,7 @@ const clap_plugin_descriptor_t descriptor = {CLAP_VERSION,
                                              "",
                                              "",
                                              "",
-                                             "1.1.0",
+                                             "1.2.0",
                                              "Live Vulkan color and text for REAPER",
                                              features};
 struct Control {
@@ -62,6 +62,10 @@ enum Param {
   Progress,
   Softness,
   Target,
+  Look,
+  Mix,
+  Scale,
+  Speed,
   Count
 };
 constexpr const char *styles[] = {"Classic",    "Cinema serif", "Outline",   "Neon",
@@ -71,19 +75,38 @@ constexpr const char *inks[] = {"White", "Ice blue", "Gold",     "Hot pink",
 constexpr const char *transitions[] = {"Off",    "Dissolve", "Diagonal", "Iris",   "Liquid wave",
                                        "Mosaic", "Slide",    "Zoom",     "Glitch", "Light leak"};
 constexpr const char *targets[] = {"Second input", "Black"};
-constexpr Control controls[Count] = {
-    {"Exposure", .5},         {"Contrast", .5},        {"Saturation", .5},
-    {"Warmth", .5},           {"Vignette", 0},         {"Text opacity", 1},
-    {"Text size", .3},        {"Text horizontal", .5}, {"Text vertical", .88},
-    {"Text background", .65}, {"Text overlay", 0},     {"Text style", 0, styles},
-    {"Text color", 0, inks},  {"Text reveal", 1},      {"Transition", 0, transitions},
-    {"Progress", 0},          {"Edge softness", .25},  {"Transition to", 0, targets}};
-/** @brief Keep CLAP menu values integral and REAPER video values normalized. */
+constexpr const char *looks[] = {"Off",        "Prism Split", "Kaleidoscope", "Liquid Glass", "VHS",
+                                 "Neon Edges", "Halftone",    "Thermal",      "Starburst"};
+constexpr Control controls[Count] = {{"Exposure", .5},
+                                     {"Contrast", .5},
+                                     {"Saturation", .5},
+                                     {"Warmth", .5},
+                                     {"Vignette", 0},
+                                     {"Text opacity", 1},
+                                     {"Text size", .3},
+                                     {"Text horizontal", .5},
+                                     {"Text vertical", .88},
+                                     {"Text background", .65},
+                                     {"Text overlay", 0},
+                                     {"Text style", 0, styles},
+                                     {"Text color", 0, inks},
+                                     {"Text reveal", 1},
+                                     {"Transition", 0, transitions},
+                                     {"Progress", 0},
+                                     {"Edge softness", .25},
+                                     {"Transition to", 0, targets},
+                                     {"Creative effect", 0, looks},
+                                     {"Effect mix", 1},
+                                     {"Effect scale", .5},
+                                     {"Motion speed", .5}};
+/** @brief CLAP controls and REAPER envelopes share the same plain range. */
 double maximum(int id) { return controls[id].choices.empty() ? 1. : controls[id].choices.size() - 1.; }
+/** @brief Normalize a host value once, before selecting a shader or interpolating a slider. */
+double normalized(int id, double plain) { return std::clamp(plain / maximum(id), 0., 1.); }
 /** @brief Resolve a video-time menu selection to its shader index. */
 int choice(int id, double value) { return int(std::round(value * maximum(id))); }
 struct Saved {
-  char tag[8] = "LGv2";
+  char tag[8] = "LGv3";
   double values[Style]{};
   char text[1024]{};
   double extra[Count - Style]{};
@@ -114,16 +137,16 @@ struct Fx {
 /** @brief Resolve the instance associated with this CLAP handle. */
 Fx &fx(Plugin p) { return *static_cast<Fx *>(p->plugin_data); }
 
-/** @brief Query current normalized values from the video thread. */
+/** @brief Match the plain values REAPER substitutes when an envelope is active. */
 bool parameter(Video *proc, int index, double *value) {
   if (index < 0 || index >= Count || !value)
     return false;
-  *value = static_cast<Fx *>(proc->userdata)->values[index].load();
+  *value = static_cast<Fx *>(proc->userdata)->values[index].load() * maximum(index);
   return true;
 }
 
 /** @brief Render a distinct output frame using automation at the video clock. */
-Frame *processFrame(Video *proc, const double *params, int n, double, double, int) {
+Frame *processFrame(Video *proc, const double *params, int n, double projectTime, double, int) {
   auto &f = *static_cast<Fx *>(proc->userdata);
   std::unique_ptr<Frame, Release> src(proc->renderInputVideoFrame(0, rgba));
   if (!src)
@@ -137,7 +160,7 @@ Frame *processFrame(Video *proc, const double *params, int n, double, double, in
     int w = src->get_w(), h = src->get_h();
     double v[Count]{};
     for (int i = 0; i < Count; i++)
-      v[i] = params && n > i + 1 ? std::clamp(params[i + 1], 0., 1.) : f.values[i].load();
+      v[i] = params && n > i + 1 ? normalized(i, params[i + 1]) : f.values[i].load();
     Grade g;
     g.exposure = std::exp2(4 * v[Exposure] - 2);
     g.contrast = 2 * v[Contrast];
@@ -155,6 +178,11 @@ Frame *processFrame(Video *proc, const double *params, int n, double, double, in
     g.transition = choice(Transition, v[Transition]);
     g.progress = v[Progress];
     g.softness = v[Softness];
+    g.look = choice(Look, v[Look]);
+    g.mix = v[Mix];
+    g.scale = v[Scale];
+    // Use project time so scrubbing and offline rendering reproduce the same motion.
+    g.time = projectTime * (2 * v[Speed]);
     g.wet = params && n > 0 ? std::clamp(params[0], 0., 1.) : 1.;
     std::unique_ptr<Frame, Release> next;
     SecondFrame second;
@@ -239,7 +267,7 @@ void flush(Plugin p, const clap_input_events_t *events, const clap_output_events
       if (e->value >= .5 && !f.pending.exchange(true))
         f.host->request_callback(f.host);
     } else
-      f.values[e->param_id] = std::clamp(e->value / maximum(e->param_id), 0., 1.);
+      f.values[e->param_id] = normalized(e->param_id, e->value);
   }
 }
 
@@ -319,11 +347,16 @@ bool load(Plugin p, const clap_istream_t *stream) {
     if (n <= 0)
       return false;
     offset += n;
-    if (offset == required && !std::memcmp(state.tag, "LGv2", 5))
-      required = sizeof(state);
+    if (offset == offsetof(Saved, extra)) {
+      if (!std::memcmp(state.tag, "LGv3", 5))
+        required = sizeof(state);
+      else if (!std::memcmp(state.tag, "LGv2", 5))
+        required += (Look - Style) * sizeof(double);
+      else if (std::memcmp(state.tag, "LGv1", 5))
+        return false;
+    }
   }
-  if ((std::memcmp(state.tag, "LGv1", 5) && std::memcmp(state.tag, "LGv2", 5)) || state.text[1023] ||
-      !g_utf8_validate(state.text, -1, nullptr))
+  if (state.text[1023] || !g_utf8_validate(state.text, -1, nullptr))
     return false;
   for (double value : state.values)
     if (!(value >= 0 && value <= 1))

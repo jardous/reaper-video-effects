@@ -4,6 +4,10 @@
 
 Select an animated preview to open the full MP4.
 
+[![Creative effects running live in REAPER](demo/creative.webp)](demo/LiveGrade-Creative.mp4)
+
+**[LiveGrade 1.2: eight creative effects in 20 seconds](demo/LiveGrade-Creative.mp4)** · [Open the automated project](demo/Creative.rpp)
+
 | LiveGrade: transitions and titles · 0:20 | LiveGrade: live controls · 0:17 |
 | --- | --- |
 | [![Mosaic transition between two guitar clips with a gold Retro 3D title](demo/transitions.webp)](demo/LiveGrade-Transitions.mp4) | [![Moving the AFTER HOURS title during playback in REAPER](demo/livegrade.webp)](demo/LiveGrade-in-REAPER.mp4) |
@@ -26,6 +30,25 @@ Open [the example project](demo/LiveGrade.rpp) or [watch the REAPER recording](d
 LiveGrade processes incoming frames in the track FX chain and passes stereo audio through. It uses its own Vulkan shader and Pango text rendering independently of Bloodshot. Video requires an input frame and a Vulkan GPU.
 
 The Linux plugin is installed in `~/.clap/LiveGrade.clap`. See [build and test notes](native/README.md).
+
+### Creative effects
+
+Choose **Creative effect** at the bottom of LiveGrade. **Effect mix** blends the look with the incoming video. **Effect scale** changes the look's geometry or sensitivity. **Motion speed** runs from frozen at 0% to double speed at 100%, with normal speed at 50%. Motion follows project time. Halftone and Thermal are static treatments.
+
+| Effect | What to try |
+|---|---|
+| Prism Split | Separate red and blue around high-contrast shapes. Raise scale for wider fringes. |
+| Kaleidoscope | Fold the frame into rotating mirror segments. Scale changes the segment count. |
+| Liquid Glass | Send concentric ripples through the shot. Lower mix for subtle refraction. |
+| VHS | Add scanlines, drifting tracking noise, and color bleed. |
+| Neon Edges | Trace contours in moving cyan and magenta. Scale changes line thickness. |
+| Halftone | Print the picture in warm dots on dark blue. Raise scale for coarser dots. |
+| Thermal | Map brightness to indigo, red, yellow, and white. Scale shifts the heat range. |
+| Starburst | Turn bright highlights into rotating six-point stars. Raise scale for longer rays. |
+
+Use one look per instance. The shader processes the transition first, then the creative effect, color controls and title. **Effect mix** at zero leaves the grade and title active. For a layered effect, add another instance and put the title on the last one.
+
+[Creative.rpp](demo/Creative.rpp) switches looks every 2.5 seconds using a stepped envelope. Press Home and Space to play it. To adjust the settings freely on your own clip, start with a fresh instance. Older 1.0 and 1.1 projects open with creative effects off. Use LiveGrade 1.2 to reopen projects saved with these controls.
 
 ### Transitions
 
