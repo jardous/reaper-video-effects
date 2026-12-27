@@ -49,15 +49,26 @@ TEST(Plugin, ProjectState) {
   f.plugin.plugin_data = &f;
   f.text = "Příliš žluťoučký";
   f.values[Size] = .23;
+  f.values[Style] = .5;
+  f.values[Transition] = 7. / 9;
   Stream stream;
   clap_ostream_t out{&stream, Stream::write};
   clap_istream_t in{&stream, Stream::read};
   ASSERT_TRUE(save(&f.plugin, &out));
   f.text.clear();
   f.values[Size] = .9;
+  f.values[Transition] = 0;
   ASSERT_TRUE(load(&f.plugin, &in));
   EXPECT_EQ(f.text, "Příliš žluťoučký");
   EXPECT_DOUBLE_EQ(f.values[Size].load(), .23);
+  EXPECT_DOUBLE_EQ(f.values[Transition].load(), 7. / 9);
+  stream.position = 0;
+  stream.data[3] = '1';
+  stream.data.resize(offsetof(Saved, extra));
+  ASSERT_TRUE(load(&f.plugin, &in));
+  EXPECT_EQ(f.text, "Příliš žluťoučký");
+  EXPECT_DOUBLE_EQ(f.values[Transition].load(), 0.);
+  EXPECT_DOUBLE_EQ(f.values[Reveal].load(), 1.);
   f.text = "Keep";
   stream.position = 0;
   stream.data[0] = '?';
@@ -66,6 +77,20 @@ TEST(Plugin, ProjectState) {
   stream.data.resize(9);
   EXPECT_FALSE(load(&f.plugin, &in));
   EXPECT_EQ(f.text, "Keep");
+}
+/** @brief Round trip every menu label and all new continuous control endpoints. */
+TEST(Plugin, Menus) {
+  for (int id = Style; id < Count; id++) {
+    clap_param_info_t meta{};
+    ASSERT_TRUE(info(nullptr, id, &meta));
+    for (int value = 0; value <= meta.max_value; value++) {
+      char buf[128]{};
+      ASSERT_TRUE(format(nullptr, id, value, buf, sizeof(buf)));
+      double parsed = -1;
+      ASSERT_TRUE(parse(nullptr, id, buf, &parsed));
+      EXPECT_EQ(parsed, value);
+    }
+  }
 }
 /** @brief Ensure stereo audio is untouched with separate output buffers. */
 TEST(Plugin, PassThrough) {

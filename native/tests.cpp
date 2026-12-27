@@ -4,6 +4,54 @@
 #include <vector>
 
 namespace {
+/** @brief Verify exact transition endpoints, black destination, repeatability and padded image rows. */
+TEST(Video, Transitions) {
+  Engine e;
+  constexpr int w = 129, h = 99;
+  std::vector<unsigned> a(w * h, 0xfffc3311), b(98 * 67, 0xff1166ee), out(w * h), repeat(w * h);
+  SecondFrame next{b.data(), 95, 67, 98 * 4};
+  Grade g;
+  for (int mode = 1; mode <= 9; mode++) {
+    SCOPED_TRACE(mode);
+    g.transition = mode;
+    g.progress = 0;
+    e.render(a.data(), out.data(), w, h, w * 4, w * 4, g, "", next);
+    EXPECT_EQ(out, a);
+    g.progress = 1;
+    e.render(a.data(), out.data(), w, h, w * 4, w * 4, g, "", next);
+    EXPECT_EQ(std::count(out.begin(), out.end(), b[0]), w * h);
+    e.render(a.data(), out.data(), w, h, w * 4, w * 4, g, "");
+    EXPECT_EQ(std::count(out.begin(), out.end(), 0xff000000u), w * h);
+    g.progress = .5;
+    e.render(a.data(), out.data(), w, h, w * 4, w * 4, g, "", next);
+    e.render(a.data(), repeat.data(), w, h, w * 4, w * 4, g, "", next);
+    EXPECT_EQ(out, repeat);
+    EXPECT_NE(out, a);
+    EXPECT_LT(std::count(out.begin(), out.end(), b[0]), w * h);
+  }
+  next.pitch = 1;
+  EXPECT_THROW(e.render(a.data(), out.data(), w, h, w * 4, w * 4, g, "", next), std::invalid_argument);
+}
+/** @brief Exercise font and palette cache invalidation, reveal and clipping. */
+TEST(Video, TitleStyles) {
+  Engine e;
+  std::vector<unsigned> src(512 * 256, 0xff343434), out(src.size()), last;
+  Grade g;
+  g.size = .16;
+  for (int style = 0; style < 7; style++) {
+    g.style = style;
+    for (int ink = 0; ink < 8; ink++) {
+      g.ink = ink;
+      e.render(src.data(), out.data(), 512, 256, 2048, 2048, g, "Live / Žilina");
+      EXPECT_NE(out, src);
+      EXPECT_NE(out, last);
+      last = out;
+    }
+  }
+  g.reveal = 0;
+  e.render(src.data(), out.data(), 512, 256, 2048, 2048, g, "Live / Žilina");
+  EXPECT_EQ(src, out);
+}
 /** @brief Exercise odd workgroups, row padding, alpha and zero wet. */
 TEST(Video, Identity) {
   Engine e;

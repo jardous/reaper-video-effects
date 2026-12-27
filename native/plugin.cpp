@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <span>
 #include <glib.h>
 using INT_PTR = intptr_t;
 #define WDL_FIXALIGN
@@ -34,12 +35,13 @@ const clap_plugin_descriptor_t descriptor = {CLAP_VERSION,
                                              "",
                                              "",
                                              "",
-                                             "1.0.0",
+                                             "1.1.0",
                                              "Live Vulkan color and text for REAPER",
                                              features};
 struct Control {
   const char *name;
   double initial;
+  std::span<const char *const> choices{};
 };
 enum Param {
   Exposure,
@@ -53,16 +55,38 @@ enum Param {
   Y,
   Backing,
   Edit,
+  Style,
+  Ink,
+  Reveal,
+  Transition,
+  Progress,
+  Softness,
+  Target,
   Count
 };
+constexpr const char *styles[] = {"Classic",    "Cinema serif", "Outline",   "Neon",
+                                  "Typewriter", "Retro 3D",     "Accent bar"};
+constexpr const char *inks[] = {"White", "Ice blue", "Gold",     "Hot pink",
+                                "Lime",  "Coral",    "Lavender", "Ink black"};
+constexpr const char *transitions[] = {"Off",    "Dissolve", "Diagonal", "Iris",   "Liquid wave",
+                                       "Mosaic", "Slide",    "Zoom",     "Glitch", "Light leak"};
+constexpr const char *targets[] = {"Second input", "Black"};
 constexpr Control controls[Count] = {
-    {"Exposure", .5},       {"Contrast", .5},         {"Saturation", .5}, {"Warmth", .5},
-    {"Vignette", 0},        {"Text opacity", 1},      {"Text size", .3},  {"Text horizontal", .5},
-    {"Text vertical", .88}, {"Text background", .65}, {"Text overlay", 0}};
+    {"Exposure", .5},         {"Contrast", .5},        {"Saturation", .5},
+    {"Warmth", .5},           {"Vignette", 0},         {"Text opacity", 1},
+    {"Text size", .3},        {"Text horizontal", .5}, {"Text vertical", .88},
+    {"Text background", .65}, {"Text overlay", 0},     {"Text style", 0, styles},
+    {"Text color", 0, inks},  {"Text reveal", 1},      {"Transition", 0, transitions},
+    {"Progress", 0},          {"Edge softness", .25},  {"Transition to", 0, targets}};
+/** @brief Keep CLAP menu values integral and REAPER video values normalized. */
+double maximum(int id) { return controls[id].choices.empty() ? 1. : controls[id].choices.size() - 1.; }
+/** @brief Resolve a video-time menu selection to its shader index. */
+int choice(int id, double value) { return int(std::round(value * maximum(id))); }
 struct Saved {
-  char tag[8] = "LGv1";
-  double values[Count]{};
+  char tag[8] = "LGv2";
+  double values[Style]{};
   char text[1024]{};
+  double extra[Count - Style]{};
 };
 struct Release {
   /** @brief Give a borrowed video reference back to REAPER. */
@@ -125,8 +149,30 @@ Frame *processFrame(Video *proc, const double *params, int n, double, double, in
     g.x = v[X];
     g.y = v[Y];
     g.size = .02 + .20 * v[Size];
+    g.style = choice(Style, v[Style]);
+    g.ink = choice(Ink, v[Ink]);
+    g.reveal = v[Reveal];
+    g.transition = choice(Transition, v[Transition]);
+    g.progress = v[Progress];
+    g.softness = v[Softness];
     g.wet = params && n > 0 ? std::clamp(params[0], 0., 1.) : 1.;
+    std::unique_ptr<Frame, Release> next;
+    SecondFrame second;
+    if (g.transition && g.progress > 0 && !choice(Target, v[Target])) {
+      // Outside the overlap there is only one visible clip. Keep it on screen.
+      if (proc->getNumInputs() > 1)
+        next.reset(proc->renderInputVideoFrame(1, rgba));
+      if (!next)
+        g.transition = 0;
+      else {
+        if (next->get_fmt() != rgba)
+          throw std::runtime_error("Invalid second input format");
+        second = {next->get_bits(), next->get_w(), next->get_h(), next->get_rowspan()};
+      }
+    }
     if (f.first) {
+      std::fprintf(stderr, "level=info event=livegrade_mix inputs=%d transition=%d style=%d ink=%d\n",
+                   proc->getNumInputs(), g.transition, g.style, g.ink);
       std::fprintf(stderr, "level=info event=livegrade_frame w=%d h=%d params=%d wet=%g exposure=%g\n",
                    w, h, n, g.wet, g.exposure);
       f.first = false;
@@ -137,7 +183,7 @@ Frame *processFrame(Video *proc, const double *params, int n, double, double, in
     if (!out)
       throw std::runtime_error("Video frame allocation failed");
     f.engine->render(src->get_bits(), out->get_bits(), w, h, src->get_rowspan(), out->get_rowspan(), g,
-                     f.text);
+                     f.text, second);
     return out.release();
   } catch (const std::exception &e) {
     f.failed = true;
@@ -193,7 +239,7 @@ void flush(Plugin p, const clap_input_events_t *events, const clap_output_events
       if (e->value >= .5 && !f.pending.exchange(true))
         f.host->request_callback(f.host);
     } else
-      f.values[e->param_id] = std::clamp(e->value, 0., 1.);
+      f.values[e->param_id] = std::clamp(e->value / maximum(e->param_id), 0., 1.);
   }
 }
 
@@ -246,8 +292,10 @@ bool save(Plugin p, const clap_ostream_t *stream) {
   auto &f = fx(p);
   {
     std::scoped_lock guard(f.lock);
-    for (int i = 0; i < Count; i++)
+    for (int i = 0; i < Style; i++)
       state.values[i] = f.values[i];
+    for (int i = Style; i < Count; i++)
+      state.extra[i - Style] = f.values[i];
     std::snprintf(state.text, sizeof(state.text), "%s", f.text.c_str());
   }
   size_t offset = 0;
@@ -263,16 +311,24 @@ bool save(Plugin p, const clap_ostream_t *stream) {
 bool load(Plugin p, const clap_istream_t *stream) {
   Saved state{};
   size_t offset = 0;
-  while (offset < sizeof(state)) {
-    auto n = stream->read(stream, reinterpret_cast<char *>(&state) + offset, sizeof(state) - offset);
+  for (int i = Style; i < Count; i++)
+    state.extra[i - Style] = controls[i].initial;
+  size_t required = offsetof(Saved, extra);
+  while (offset < required) {
+    auto n = stream->read(stream, reinterpret_cast<char *>(&state) + offset, required - offset);
     if (n <= 0)
       return false;
     offset += n;
+    if (offset == required && !std::memcmp(state.tag, "LGv2", 5))
+      required = sizeof(state);
   }
-  if (std::memcmp(state.tag, "LGv1", 5) || state.text[1023] ||
+  if ((std::memcmp(state.tag, "LGv1", 5) && std::memcmp(state.tag, "LGv2", 5)) || state.text[1023] ||
       !g_utf8_validate(state.text, -1, nullptr))
     return false;
   for (double value : state.values)
+    if (!(value >= 0 && value <= 1))
+      return false;
+  for (double value : state.extra)
     if (!(value >= 0 && value <= 1))
       return false;
   auto &f = fx(p);
@@ -281,6 +337,8 @@ bool load(Plugin p, const clap_istream_t *stream) {
     f.text = state.text;
     for (int i = 0; i < Edit; i++)
       f.values[i] = state.values[i];
+    for (int i = Style; i < Count; i++)
+      f.values[i] = state.extra[i - Style];
   }
   auto *h = static_cast<const clap_host_params_t *>(f.host->get_extension(f.host, CLAP_EXT_PARAMS));
   if (h)
@@ -311,7 +369,9 @@ bool info(Plugin, uint32_t index, clap_param_info_t *out) {
   *out = {};
   out->id = index;
   out->flags = index == Edit ? CLAP_PARAM_IS_STEPPED : CLAP_PARAM_IS_AUTOMATABLE;
-  out->max_value = 1;
+  if (!controls[index].choices.empty())
+    out->flags |= CLAP_PARAM_IS_STEPPED | CLAP_PARAM_IS_ENUM;
+  out->max_value = maximum(index);
   out->default_value = controls[index].initial;
   std::strcpy(out->name, controls[index].name);
   return true;
@@ -320,14 +380,18 @@ bool info(Plugin, uint32_t index, clap_param_info_t *out) {
 bool get(Plugin p, clap_id id, double *out) {
   if (id >= Count)
     return false;
-  *out = fx(p).values[id];
+  *out = fx(p).values[id] * maximum(id);
   return true;
 }
 /** @brief Format normalized controls as display units. */
 bool format(Plugin, clap_id id, double value, char *buf, uint32_t size) {
   if (id >= Count || !size)
     return false;
-  if (id == Edit)
+  if (!controls[id].choices.empty()) {
+    if (!std::isfinite(value) || value < 0 || value > maximum(id))
+      return false;
+    std::snprintf(buf, size, "%s", controls[id].choices[std::lround(value)]);
+  } else if (id == Edit)
     std::snprintf(buf, size, "%s", value > .5 ? "Edit..." : "Title");
   else if (id == Exposure)
     std::snprintf(buf, size, "%+.2f EV", 4 * value - 2);
@@ -344,8 +408,16 @@ bool format(Plugin, clap_id id, double value, char *buf, uint32_t size) {
 }
 /** @brief Parse typed percentages or exposure stops. */
 bool parse(Plugin, clap_id id, const char *text, double *out) {
-  if (id >= Edit)
+  if (id == Edit || id >= Count)
     return false;
+  if (!controls[id].choices.empty()) {
+    for (size_t i = 0; i < controls[id].choices.size(); i++)
+      if (!g_ascii_strcasecmp(text, controls[id].choices[i])) {
+        *out = i;
+        return true;
+      }
+    return false;
+  }
   char *end = nullptr;
   double value = g_ascii_strtod(text, &end);
   if (end == text || (*end && std::strcmp(end, id == Exposure ? " EV" : "%")))

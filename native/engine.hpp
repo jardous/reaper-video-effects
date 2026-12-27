@@ -5,6 +5,13 @@
 struct Grade {
   float exposure = 1, contrast = 1, saturation = 1, warmth = 0, vignette = 0;
   float opacity = 1, backing = .6f, wet = 1, x = .5f, y = .88f, size = .08f;
+  int style = 0, ink = 0, transition = 0;
+  float progress = 0, softness = .25f, reveal = 1;
+};
+
+struct SecondFrame {
+  const void *data = nullptr;
+  int width = 0, height = 0, pitch = 0;
 };
 
 class Engine {
@@ -20,8 +27,9 @@ public:
    * @param input Host source. @param output Host destination.
    * @param w Width. @param h Height. @param inPitch Source bytes per row.
    * @param outPitch Destination bytes per row. @param grade Controls.
-   * @param caption UTF-8 title. @throw std::exception on invalid buffers or device errors.
+   * @param caption UTF-8 title. @param second Optional transition destination.
+   * @throw std::exception on invalid buffers or device errors.
    */
   void render(const void *input, void *output, int w, int h, int inPitch, int outPitch, Grade grade,
-              const std::string &caption);
+              const std::string &caption, SecondFrame second = {});
 };

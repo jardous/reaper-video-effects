@@ -3,10 +3,90 @@ layout(local_size_x=16,local_size_y=16) in;
 layout(binding=0) readonly buffer Source { uint pixels[]; };
 layout(binding=1) writeonly buffer Output { uint frames[]; };
 layout(binding=2) readonly buffer Title { uint glyphs[]; };
+layout(binding=3) readonly buffer Incoming { uint nextPixels[]; };
 layout(push_constant) uniform Settings {
   int width, height, left, top, tw, th;
   float exposure, contrast, saturation, warmth, vignette, opacity, backing, wet;
+  int mode,bw,bh;
+  float progress,softness,reveal;
 } s;
+
+/** Fetch A or B in normalized coordinates, cropping B to fill without stretching. */
+vec4 sampleClip(vec2 pos,bool second) {
+  ivec2 size=ivec2(s.width,s.height);
+  if(second) {
+    if(s.bw==0) return vec4(0,0,0,1);
+    size=ivec2(s.bw,s.bh);
+    float ratio=(float(s.width)*s.bh)/(float(s.height)*s.bw);
+    pos=(pos-.5)*min(vec2(1),vec2(ratio,1./ratio))+.5;
+  }
+  ivec2 i=clamp(ivec2(pos*size),ivec2(0),size-1);
+  int off=i.y*size.x+i.x;
+  if(second) return unpackUnorm4x8(nextPixels[off]);
+  return unpackUnorm4x8(pixels[off]);
+}
+
+/** Reproducible tile noise makes offline frames and timeline scrubbing agree. */
+float hashTile(vec2 cell) {
+  vec3 v=fract(cell.xyx*vec3(.1031,.1030,.0973));
+  v+=dot(v,v.yzx+33.33);
+  return fract((v.x+v.y)*v.z);
+}
+
+/** Remap the transition endpoints so the feather always clears the frame. */
+float edge(float d,float p) {
+  float f=.001+.18*s.softness;
+  return smoothstep(d-f,d+f,mix(-f,1.+f,p));
+}
+
+/** Transition before grading so the caption remains sharp through the cut. */
+vec4 transition(vec4 a,vec2 pos) {
+  float p=s.progress;
+  if(s.mode==0 || p<=0.) return a;
+  vec4 b=sampleClip(pos,true);
+  if(p>=1.) return b;
+  vec2 center=pos-.5;
+  float pulse=4.*p*(1.-p);
+  float t=p;
+  if(s.mode==2) t=edge(.74*pos.x+.26*pos.y,p);
+  if(s.mode==3) {
+    vec2 aspect=vec2(s.width,s.height);
+    t=edge(2.*length(center*aspect)/length(aspect),p);
+  }
+  if(s.mode==4) {
+    float wave=.09*sin(pos.y*12.+p*6.)+.04*sin(pos.y*35.-p*8.);
+    t=edge((pos.x+wave+.13)/1.26,p);
+  }
+  if(s.mode==5) {
+    vec2 grid=vec2(s.width,s.height)/max(1.,s.height/18.);
+    t=edge(.45*pos.x+.55*hashTile(floor(pos*grid)),p);
+  }
+  if(s.mode==6) {
+    float slide=smoothstep(0.,1.,p);
+    float x=pos.x+slide;
+    return sampleClip(vec2(fract(x),pos.y),x>=1.);
+  }
+  if(s.mode==7) {
+    a=sampleClip(.5+center/(1.+p*p*2.),false);
+    b=sampleClip(.5+center/(1.+(1.-p)*(1.-p)*2.),true);
+    t=smoothstep(.22,.78,p);
+  }
+  if(s.mode==8) {
+    float band=hashTile(vec2(floor(pos.y*48.),floor(p*18.)));
+    vec2 shift=vec2((band-.5)*pulse*.37,0);
+    t=edge(.35*pos.x+.65*band,p);
+    vec4 result=mix(sampleClip(pos+shift,false),sampleClip(pos-shift,true),t);
+    result.r=mix(sampleClip(pos+shift*1.35,false),sampleClip(pos-shift*1.35,true),t).r;
+    return result;
+  }
+  if(s.mode==9) {
+    float d=abs(p*1.4-.2-pos.x);
+    vec4 result=mix(a,b,edge(pos.x,p));
+    result.rgb+=vec3(.32,.68,1.)*pulse*exp(-d*10.);
+    return result;
+  }
+  return mix(a,b,t);
+}
 
 /** Apply the grade and composite an antialiased caption, preserving source alpha. */
 void main() {
@@ -14,16 +94,17 @@ void main() {
   if(xy.x>=s.width || xy.y>=s.height) return;
   int index=xy.y*s.width+xy.x;
   vec4 raw=unpackUnorm4x8(pixels[index]);
-  vec3 rgb=raw.bgr;
+  vec2 uv=(vec2(xy)+0.5)/vec2(s.width,s.height)-0.5;
+  vec4 blended=transition(raw,uv+.5);
+  vec3 rgb=blended.bgr;
   vec3 color=(rgb*s.exposure-0.5)*s.contrast+0.5;
   float luma=dot(color,vec3(0.299,0.587,0.114));
   color=mix(vec3(luma),color,s.saturation)+s.warmth*vec3(0.22,0.04,-0.22);
-  vec2 uv=(vec2(xy)+0.5)/vec2(s.width,s.height)-0.5;
   color=clamp(color*(1.0-s.vignette*smoothstep(0.04,0.46,dot(uv,uv))),0.0,1.0);
   ivec2 offset=xy-ivec2(s.left,s.top);
-  if(all(greaterThanEqual(offset,ivec2(0))) && offset.x<s.tw && offset.y<s.th) {
-    float alpha=unpackUnorm4x8(glyphs[offset.y*s.tw+offset.x]).a;
-    color=mix(color,mix(color*(1.0-s.backing),vec3(1),alpha),s.opacity);
+  if(all(greaterThanEqual(offset,ivec2(0))) && offset.x<s.tw*s.reveal && offset.y<s.th) {
+    vec4 glyph=unpackUnorm4x8(glyphs[offset.y*s.tw+offset.x]);
+    color=mix(color,color*(1.-s.backing)*(1.-glyph.a)+glyph.bgr,s.opacity);
   }
-  frames[index]=packUnorm4x8(vec4(mix(rgb,color,s.wet).bgr,raw.a));
+  frames[index]=packUnorm4x8(mix(raw,vec4(color.bgr,blended.a),s.wet));
 }

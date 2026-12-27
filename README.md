@@ -9,9 +9,24 @@ Open [the example project](demo/LiveGrade.rpp) or [watch the REAPER recording](d
 3. Use **Text overlay > Edit...** and type a title. Press Enter. The dropdown returns to Title. Edit again and clear the field to remove the title.
 4. Adjust text size, horizontal and vertical position, opacity, and background darkness. Use **Param > Show track envelope** on a slider to animate it. For different words at different times, use separate instances with their text opacity envelopes.
 
-LiveGrade processes incoming frames in the track FX chain and passes stereo audio through. It uses its own Vulkan shader and Pango text rendering independently of Bloodshot. The caption is one line of white text per instance, saved in the project. Long lines are shortened to fit. Size is relative to frame height. Position ranges from one edge of the usable area to the other. The background moves with the text. Video requires an input frame and a Vulkan GPU.
+LiveGrade processes incoming frames in the track FX chain and passes stereo audio through. It uses its own Vulkan shader and Pango text rendering independently of Bloodshot. Video requires an input frame and a Vulkan GPU.
 
 The Linux plugin is installed in `~/.clap/LiveGrade.clap`. See [build and test notes](native/README.md).
+
+### Transitions
+
+Open [Transitions.rpp](demo/Transitions.rpp), press Home, then Space. The five-second loop reveals a neon title, then wipes from a striped guitar to a purple V. Try changing **Transition** during playback. The example already has a **Progress** envelope. [See the controls in REAPER](demo/LiveGrade-Transitions.mp4).
+
+1. Put two overlapping video items on separate tracks, with LiveGrade on the first video track in REAPER's processing order. The first two inputs supply A and B. Soloing one track can remove the other input.
+2. Set **Transition to** to **Second input**, or choose **Black** for a single-clip transition. With Second input selected and only one visible source, the picture stays on that source. LiveGrade center-crops B to fill A's frame.
+3. Pick **Dissolve**, **Diagonal**, **Iris**, **Liquid wave**, **Mosaic**, **Slide**, **Zoom**, **Glitch** or **Light leak**. Move **Progress** from 0% (A) to 100% (B). Reverse the ramp for the opposite direction. **Edge softness** feathers Diagonal, Iris, Liquid wave, Mosaic, Glitch and Light leak.
+4. To play the transition automatically, touch **Progress**, choose **Param > Show track envelope** and put a 0% point at the start of the overlap and a 100% point at the end. Use the space between the points to control speed. Audio fades are separate.
+
+### Styled titles
+
+Pick a **Text style** and **Text color** after entering your title. Try **Neon** with Ice blue and a low background level, **Retro 3D** with Gold, **Cinema serif** with White, or **Outline** for a busy shot. **Accent bar**, **Typewriter** and **Classic** round out the styles. For a left-to-right entrance, automate **Text reveal** from 0% to 100%. For a fade, automate **Text opacity**.
+
+Titles appear over the finished transition. Each instance stores one line of text. Long lines are shortened to fit. Size is relative to frame height, and position ranges from one edge of the usable area to the other. The background follows the title. Projects saved with LiveGrade 1.0 load with Classic white titles and transitions off. Use 1.1 or later when reopening projects saved with the new controls.
 
 ## Bloodshot action (Linux)
 
