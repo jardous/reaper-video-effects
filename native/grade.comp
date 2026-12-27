@@ -1,0 +1,29 @@
+#version 450
+layout(local_size_x=16,local_size_y=16) in;
+layout(binding=0) readonly buffer Source { uint pixels[]; };
+layout(binding=1) writeonly buffer Output { uint frames[]; };
+layout(binding=2) readonly buffer Title { uint glyphs[]; };
+layout(push_constant) uniform Settings {
+  int width, height, left, top, tw, th;
+  float exposure, contrast, saturation, warmth, vignette, opacity, backing, wet;
+} s;
+
+/** Apply the grade and composite an antialiased caption, preserving source alpha. */
+void main() {
+  ivec2 xy=ivec2(gl_GlobalInvocationID.xy);
+  if(xy.x>=s.width || xy.y>=s.height) return;
+  int index=xy.y*s.width+xy.x;
+  vec4 raw=unpackUnorm4x8(pixels[index]);
+  vec3 rgb=raw.bgr;
+  vec3 color=(rgb*s.exposure-0.5)*s.contrast+0.5;
+  float luma=dot(color,vec3(0.299,0.587,0.114));
+  color=mix(vec3(luma),color,s.saturation)+s.warmth*vec3(0.22,0.04,-0.22);
+  vec2 uv=(vec2(xy)+0.5)/vec2(s.width,s.height)-0.5;
+  color=clamp(color*(1.0-s.vignette*smoothstep(0.04,0.46,dot(uv,uv))),0.0,1.0);
+  ivec2 offset=xy-ivec2(s.left,s.top);
+  if(all(greaterThanEqual(offset,ivec2(0))) && offset.x<s.tw && offset.y<s.th) {
+    float alpha=unpackUnorm4x8(glyphs[offset.y*s.tw+offset.x]).a;
+    color=mix(color,mix(color*(1.0-s.backing),vec3(1),alpha),s.opacity);
+  }
+  frames[index]=packUnorm4x8(vec4(mix(rgb,color,s.wet).bgr,raw.a));
+}

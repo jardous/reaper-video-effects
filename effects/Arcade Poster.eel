@@ -1,0 +1,14 @@
+// Arcade Poster
+//@param1:amount 'Mix' 1 0 1 0.5 0.01
+//@param2:levels 'Levels per channel' 4 2 32 8 1
+colorspace='RGBA';
+input_info(0,project_w,project_h) ? (
+  gfx_blit(0);
+  gfx_evalrect(0,0,project_w,project_h,"
+    _1 = max(1,floor(levels+0.5)-1);
+    _2 = 255/_1;
+    r = r + amount*(floor(r/_2+0.5)*_2-r);
+    g = g + amount*(floor(g/_2+0.5)*_2-g);
+    b = b + amount*(floor(b/_2+0.5)*_2-b);
+  ");
+);

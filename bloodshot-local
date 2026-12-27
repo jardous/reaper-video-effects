@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+export WGPU_HOME="$HOME/Projects/bloodshot/target/wgpu-29"
+exec "$HOME/Projects/bloodshot/target/bloodshot" "$@"

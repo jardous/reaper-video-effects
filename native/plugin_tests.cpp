@@ -1,0 +1,87 @@
+// Exercise the real CLAP callbacks without needing a running DAW.
+#include "plugin.cpp"
+#include <gtest/gtest.h>
+#include <vector>
+
+namespace {
+/** @brief Mock a host with no optional CLAP extensions. */
+const void *noExtensions(Host, const char *) { return nullptr; }
+/** @brief Verify knob unit conversion including both extremes. */
+TEST(Plugin, Controls) {
+  for (int id = 0; id < Edit; id++) {
+    for (double value : {0., .5, 1.}) {
+      char buf[64]{};
+      ASSERT_TRUE(format(nullptr, id, value, buf, sizeof(buf)));
+      double parsed = -1;
+      ASSERT_TRUE(parse(nullptr, id, buf, &parsed));
+      EXPECT_NEAR(parsed, value, 1e-8);
+    }
+  }
+  double parsed;
+  EXPECT_FALSE(parse(nullptr, Exposure, "NaN", &parsed));
+  EXPECT_FALSE(parse(nullptr, X, "120%", &parsed));
+}
+struct Stream {
+  std::vector<char> data;
+  size_t position = 0;
+  /** @brief Simulate a host that accepts short writes. */
+  static int64_t write(const clap_ostream_t *stream, const void *buf, uint64_t requested) {
+    auto &dest = static_cast<Stream *>(stream->ctx)->data;
+    auto *bytes = static_cast<const char *>(buf);
+    auto n = std::min<uint64_t>(requested, 13);
+    dest.insert(dest.end(), bytes, bytes + n);
+    return n;
+  }
+  /** @brief Deliver small blocks, including an explicit end of stream. */
+  static int64_t read(const clap_istream_t *stream, void *buf, uint64_t requested) {
+    auto &s = *static_cast<Stream *>(stream->ctx);
+    auto n = std::min<uint64_t>({requested, 17, s.data.size() - s.position});
+    std::memcpy(buf, s.data.data() + s.position, n);
+    s.position += n;
+    return n;
+  }
+};
+/** @brief Preserve Unicode titles and reject partial and corrupt snapshots atomically. */
+TEST(Plugin, ProjectState) {
+  clap_host_t host{};
+  host.get_extension = noExtensions;
+  Fx f(&host);
+  f.plugin.plugin_data = &f;
+  f.text = "Příliš žluťoučký";
+  f.values[Size] = .23;
+  Stream stream;
+  clap_ostream_t out{&stream, Stream::write};
+  clap_istream_t in{&stream, Stream::read};
+  ASSERT_TRUE(save(&f.plugin, &out));
+  f.text.clear();
+  f.values[Size] = .9;
+  ASSERT_TRUE(load(&f.plugin, &in));
+  EXPECT_EQ(f.text, "Příliš žluťoučký");
+  EXPECT_DOUBLE_EQ(f.values[Size].load(), .23);
+  f.text = "Keep";
+  stream.position = 0;
+  stream.data[0] = '?';
+  EXPECT_FALSE(load(&f.plugin, &in));
+  stream.position = 0;
+  stream.data.resize(9);
+  EXPECT_FALSE(load(&f.plugin, &in));
+  EXPECT_EQ(f.text, "Keep");
+}
+/** @brief Ensure stereo audio is untouched with separate output buffers. */
+TEST(Plugin, PassThrough) {
+  Fx f(nullptr);
+  f.plugin.plugin_data = &f;
+  float left[] = {1, .2f}, right[] = {-.5f, 0}, a[2]{}, b[2]{};
+  float *inputs[] = {left, right};
+  float *outputs[] = {a, b};
+  clap_audio_buffer_t input{inputs, nullptr, 2}, output{outputs, nullptr, 2};
+  clap_process_t block{};
+  block.frames_count = 2;
+  block.audio_inputs_count = block.audio_outputs_count = 1;
+  block.audio_inputs = &input;
+  block.audio_outputs = &output;
+  EXPECT_EQ(process(&f.plugin, &block), CLAP_PROCESS_CONTINUE);
+  EXPECT_EQ(std::memcmp(left, a, sizeof(a)), 0);
+  EXPECT_EQ(std::memcmp(right, b, sizeof(b)), 0);
+}
+} // namespace

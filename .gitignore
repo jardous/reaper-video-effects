@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.reapeaks
+*.rpp-bak
+*.rpp-undo
+*.clap
+/demo/shark.mp4
+/demo/violet-v.mp4

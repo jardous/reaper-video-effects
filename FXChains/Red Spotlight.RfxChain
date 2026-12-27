@@ -1,0 +1,22 @@
+BYPASS 0 0 0
+<VIDEO_EFFECT "Video processor" "Red Spotlight"
+<CODE
+|// Red Spotlight
+|//@param1:amount 'Mix' 1 0 1 0.5 0.01
+|//@param2:threshold 'Red dominance' 25 0 200 50 1
+|//@param3:softness 'Feather' 55 1 150 40 1
+|colorspace='RGBA';
+|input_info(0,project_w,project_h) ? (
+|  gfx_blit(0);
+|  gfx_evalrect(0,0,project_w,project_h,"
+|    _1 = 0.299*r + 0.587*g + 0.114*b;
+|    _2 = amount*(1-min(1,max(0,(r-max(g,b)-threshold)/max(1,softness))));
+|    r = r + _2*(_1-r);
+|    g = g + _2*(_1-g);
+|    b = b + _2*(_1-b);
+|  ");
+|);
+>
+CODEPARM 1 25 55
+>
+WAK 0 0

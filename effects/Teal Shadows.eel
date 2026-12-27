@@ -1,0 +1,16 @@
+// Teal Shadows
+//@param1:amount 'Mix' 0.85 0 1 0.5 0.01
+//@param2:cool 'Shadow tint' 0.9 0 1 0.5 0.01
+//@param3:gold 'Highlight tint' 0.8 0 1 0.5 0.01
+colorspace='RGBA';
+input_info(0,project_w,project_h) ? (
+  gfx_blit(0);
+  gfx_evalrect(0,0,project_w,project_h,"
+    _1 = (0.299*r + 0.587*g + 0.114*b)/255;
+    _2 = amount*cool*(1-_1)*(1-_1);
+    _3 = amount*gold*_1*_1;
+    r = min(255,max(0,r - 64*_2 + 55*_3));
+    g = min(255,max(0,g + 39*_2 + 10*_3));
+    b = min(255,max(0,b + 57*_2 - 75*_3));
+  ");
+);
