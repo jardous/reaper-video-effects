@@ -17,6 +17,8 @@ struct Push {
   float progress, softness, reveal;
   int look;
   float mix, scale, time;
+  int overlay;
+  float overlayMix, overlayScale, overlayTime;
 };
 static_assert(sizeof(Push) <= 128);
 struct Buffer {
@@ -290,7 +292,11 @@ void Engine::render(const void *input, void *output, int w, int h, int inPitch, 
               g.look,
               g.mix,
               g.scale,
-              g.time});
+              g.time,
+              g.overlay,
+              g.overlayMix,
+              g.overlayScale,
+              g.overlayTime});
   for (int y = 0; y < h; y++)
     std::memcpy(static_cast<char *>(output) + size_t(y) * outPitch,
                 static_cast<const char *>(v.dst.data) + size_t(y) * w * 4, w * 4);

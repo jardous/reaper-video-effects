@@ -37,9 +37,13 @@ def probe(path):
     return video, any(s["codec_type"] == "audio" for s in streams)
 
 
-def render(source, dest, start, duration, name, strength):
+def render(source, dest, start, duration, name, strength, *extra):
     """Publish a new take only after validating the frame count and audio streams."""
-    setting = effect(name, strength)
+    if len(extra) % 2:
+        raise ValueError("Missing effect strength")
+    settings = [effect(name, strength)]
+    for index in range(0, len(extra), 2):
+        settings.append(effect(extra[index], float(extra[index + 1])))
     if dest.exists() or start < 0 or duration <= 0:
         raise ValueError("Invalid trim or output already exists")
     video, audio = probe(source)
@@ -54,9 +58,9 @@ def render(source, dest, start, duration, name, strength):
         "version": 1, "size": [video["width"], video["height"]], "rate": str(rate),
         "media": {"src1": "source.mp4"},
         "clips": [{"id": "clip1", "src": "src1", "track": 0, "at": 0,
-                   "in": first, "duration": count, "effects": [setting]}],
+                   "in": first, "duration": count, "effects": settings}],
     }
-    logging.info("event=render effect=%s frames=%d", name, count)
+    logging.info("event=render effects=%s frames=%d", settings, count)
     with tempfile.TemporaryDirectory(dir=dest.parent) as folder:
         root = Path(folder)
         (root / "source.mp4").symlink_to(source.resolve(strict=True))
@@ -83,8 +87,8 @@ def render(source, dest, start, duration, name, strength):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     try:
-        src, out, offset, length, preset, amount = sys.argv[1:]
-        render(Path(src), Path(out), float(offset), float(length), preset, float(amount))
+        src, out, offset, length, preset, amount, *extra = sys.argv[1:]
+        render(Path(src), Path(out), float(offset), float(length), preset, float(amount), *extra)
     except Exception:
         logging.exception("event=render_failed")
         sys.exit(1)

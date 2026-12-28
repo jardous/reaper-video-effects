@@ -4,6 +4,10 @@
 
 Select an animated preview to open the full MP4.
 
+[![Animated overlays layered over guitar footage in REAPER](demo/overlays.webp)](demo/LiveGrade-Overlays.mp4)
+
+**[LiveGrade 1.3: eight animated overlays in 20 seconds](demo/LiveGrade-Overlays.mp4)** · [Open the automated project](demo/Overlays.rpp)
+
 [![Creative effects running live in REAPER](demo/creative.webp)](demo/LiveGrade-Creative.mp4)
 
 **[LiveGrade 1.2: eight creative effects in 20 seconds](demo/LiveGrade-Creative.mp4)** · [Open the automated project](demo/Creative.rpp)
@@ -17,6 +21,25 @@ Select an animated preview to open the full MP4.
 | [Follow the walkthrough](demo/REAPER-Bloodshot-Walkthrough.mp4) to render a new take, compare it and undo. | [Compare six effects](demo/REAPER-Bloodshot.mp4) against the original footage. |
 
 Try the effects on the AI-generated source clips: [striped guitar](demo/Media/Shark.mp4), [purple V](demo/Media/Violet.mp4) and [red guitar](demo/guitar.mp4).
+
+## Video effects prompt
+
+Press `?` in REAPER and run **Video effects: Prompt LiveGrade or Bloodshot**. On a new installation use **Actions > Show action list > New action > Load ReaScript** and select [VideoPrompt.lua](VideoPrompt.lua). Keep both Lua scripts and both Python workers together. The prompt shows the engine and settings for confirmation before applying them.
+
+| Enter | Result |
+|---|---|
+| `vhs 40 + embers 70 + warm 30` | Apply three live settings to one selected track. |
+| `less embers` | Reduce the active ember mix by 15 percentage points. |
+| `overlay speed 25 + effect scale 65` | Adjust the current effects without replacing them. |
+| `80s rock concert` or `neon concert` | Apply a named live combination. |
+| `warm 35 + contrast 20 + grain 25` or `vintage film` | Render one selected video item as a new Bloodshot take. |
+| `render: cool 40 + contrast 30` | Force rendering for settings also available live. |
+
+Offline input accepts effect names from the tables below, plus `warm`, `cool`, `lift`, `contrast`, `saturation`, `vignette`, `effect mix`, `effect scale`, `motion speed`, `overlay mix`, `overlay scale` and `overlay speed`. Separate settings with `+`, `and` or commas. Strength defaults to 60%. Use `subtle` (25%), `strong` (85%), `more` or `less` instead of a number. Live settings accept 0 to 100. Unspecified controls keep their current values.
+
+Live mode uses the first LiveGrade 1.3 instance on the selected track or inserts one. It leaves existing envelopes alone and rejects edits to controls with envelopes. Undo reverses an application. `live:` restricts a request to live controls. `blur` and `grain` automatically select Bloodshot, which accepts only the six effects listed under **Bloodshot action** at 1 to 100%. Rendering processes the source take before track FX. For example, render grain first and apply VHS live in a second request.
+
+Optional natural language: `ollama:MODEL give this a warm concert look with subtle sparks` requires a running local Ollama server and an installed model named `MODEL`. Only the request text and command instructions go to `127.0.0.1:11434`, with no footage. The result passes through the same command validator. REAPER waits for the response. Plain commands work without a model or network.
 
 ## LiveGrade: interactive video and titles
 
@@ -46,9 +69,28 @@ Choose **Creative effect** at the bottom of LiveGrade. **Effect mix** blends the
 | Thermal | Map brightness to indigo, red, yellow, and white. Scale shifts the heat range. |
 | Starburst | Turn bright highlights into rotating six-point stars. Raise scale for longer rays. |
 
-Use one look per instance. The shader processes the transition first, then the creative effect, color controls and title. **Effect mix** at zero leaves the grade and title active. For a layered effect, add another instance and put the title on the last one.
+Each instance combines one creative effect and one animated overlay. LiveGrade processes the transition first, then the creative effect, color controls, overlay and title. **Effect mix** at zero leaves the grade, overlay and title active.
 
-[Creative.rpp](demo/Creative.rpp) switches looks every 2.5 seconds using a stepped envelope. Press Home and Space to play it. To adjust the settings freely on your own clip, start with a fresh instance. Older 1.0 and 1.1 projects open with creative effects off. Use LiveGrade 1.2 to reopen projects saved with these controls.
+[Creative.rpp](demo/Creative.rpp) switches looks every 2.5 seconds using a stepped envelope. Press Home and Space to play it. To adjust the settings freely on your own clip, start with a fresh instance. Older 1.0 and 1.1 projects open with creative effects off.
+
+### Animated overlays
+
+Select **Overlay** near the bottom of LiveGrade. Try **Embers** over VHS, **Rain** over Neon Edges, or **Hyperspace** over Kaleidoscope. Leave **Creative effect** off to use the overlay alone. Titles stay clear above the light effects.
+
+| Overlay | What it adds |
+|---|---|
+| Embers | Flickering orange sparks rising through the shot |
+| Snow | Soft flakes drifting at three depths |
+| Rain | Slanted blue streaks |
+| Bokeh | Out-of-focus amber and blue lights |
+| Aurora | A flowing green and violet curtain |
+| Laser Fan | Sweeping pink and cyan beams |
+| Film Burn | A warm light leak rolling in from the left |
+| Hyperspace | Radial star trails accelerating toward the edges |
+
+Automate **Overlay mix** to fade the lights in and out. **Overlay scale** changes particle size, beam spacing or pattern detail. **Overlay speed** sets motion independently of the creative effect: 0% holds the initial pattern, 50% is normal and 100% is double speed. Motion follows project time, so changing speed mid-shot can jump to a different phase.
+
+[Overlays.rpp](demo/Overlays.rpp) switches overlays every 2.5 seconds. Press Home and Space to play it. LiveGrade 1.3 opens older projects with overlays off. Projects saved in 1.3 require that version or later.
 
 ### Transitions
 

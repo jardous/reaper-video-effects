@@ -4,6 +4,39 @@
 #include <vector>
 
 namespace {
+/** @brief Check layered playback, deterministic seeking, scale limits, alpha and bypass. */
+TEST(Video, Overlays) {
+  Engine e;
+  constexpr int w = 241, h = 135;
+  std::vector<unsigned> src(w * h, 0x7f524332), base(src.size()), a(src.size()), b(src.size());
+  Grade g;
+  g.look = 4;
+  g.time = 2;
+  e.render(src.data(), base.data(), w, h, w * 4, w * 4, g, "LIVE");
+  for (int id = 1; id <= 8; ++id) {
+    SCOPED_TRACE(id);
+    g.overlay = id;
+    g.overlayMix = 0;
+    e.render(src.data(), a.data(), w, h, w * 4, w * 4, g, "LIVE");
+    ASSERT_EQ(a, base);
+    g.overlayMix = 1;
+    for (float scale : {0.f, 1.f}) {
+      g.overlayScale = scale;
+      g.overlayTime = 0;
+      e.render(src.data(), a.data(), w, h, w * 4, w * 4, g, "LIVE");
+      ASSERT_NE(a, base);
+      g.overlayTime = 1.25;
+      e.render(src.data(), b.data(), w, h, w * 4, w * 4, g, "LIVE");
+      ASSERT_NE(a, b);
+      g.overlayTime = 0;
+      e.render(src.data(), b.data(), w, h, w * 4, w * 4, g, "LIVE");
+      ASSERT_EQ(a, b);
+      for (auto pixel : b)
+        ASSERT_EQ(pixel >> 24, 0x7fu);
+    }
+  }
+}
+
 /** @brief Exercise bypass, animation, frame seeking, mix and alpha on an odd-sized patterned image. */
 TEST(Video, CreativeEffects) {
   Engine e;

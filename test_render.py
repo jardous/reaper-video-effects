@@ -38,6 +38,11 @@ class RenderTests(unittest.TestCase):
             info, audio = probe(out)
             self.assertTrue(audio)
             self.assertEqual(int(info["nb_frames"]), 15)
+            layered = Path(folder) / "layered.mp4"
+            render(src, layered, 0.2, 0.6, "warm", 35, "contrast", 20, "grain", 25)
+            layered_info, layered_audio = probe(layered)
+            self.assertTrue(layered_audio)
+            self.assertEqual(int(layered_info["nb_frames"]), 15)
             with self.assertRaises(ValueError):
                 render(src, out, 0, 1, "cool", 60)
             self.assertEqual(src.read_bytes(), original)

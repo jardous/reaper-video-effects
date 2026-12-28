@@ -1,7 +1,8 @@
 -- @description Bloodshot: Render video effect as new take
 local r = reaper
 local title = "Bloodshot video effects"
-local worker = os.getenv("HOME") .. "/Projects/reaper-video-effects/render_take.py"
+local worker = debug.getinfo(1,"S").source:match("^@(.*/)") .. "render_take.py"
+local recipe = ...
 
 --- Quote one argument for REAPER's direct process launcher.
 local function quote(value)
@@ -21,17 +22,28 @@ local function run()
   assert(r.GetMediaItemTakeInfo_Value(take, "D_PLAYRATE") == 1 and
     r.GetTakeNumStretchMarkers(take) == 0, "Use a normal-speed take without stretch markers.")
   assert(r.GetMediaItemInfo_Value(item, "B_ALLTAKESPLAY") == 0, "Disable Play all takes first.")
-  local ok, fields = r.GetUserInputs(title, 2,
-    "warm / cool / lift / contrast / blur / grain,Strength (1 to 100),extrawidth=140", "warm,60")
-  if not ok then return end
-  local preset, percent = fields:lower():match("^%s*(%a+)%s*,%s*(%d+)%s*$")
-  assert(preset and (" warm cool lift contrast blur grain "):find(" "..preset.." ",1,true)
-    and tonumber(percent) >= 1 and tonumber(percent) <= 100, "Invalid effect or strength.")
+  if not recipe then
+    local ok, fields = r.GetUserInputs(title, 2,
+      "warm / cool / lift / contrast / blur / grain,Strength (1 to 100),extrawidth=140", "warm,60")
+    if not ok then return end
+    local name, amount = fields:lower():match("^%s*(%a+)%s*,%s*(%d+)%s*$")
+    assert(name, "Invalid effect or strength.")
+    recipe = name.." "..amount
+  end
+  local args, labels = {}, {}
+  for name, amount in recipe:gmatch("([a-z]+) (%d+)") do
+    assert((" warm cool lift contrast blur grain "):find(" "..name.." ",1,true)
+      and tonumber(amount) >= 1 and tonumber(amount) <= 100, "Invalid effect or strength.")
+    args[#args+1] = name.." "..amount
+    labels[#labels+1] = name.." "..amount.."%"
+  end
+  assert(#args > 0 and table.concat(args," ") == recipe, "Invalid render recipe")
+  local preset = recipe:match("^%a+")
   local dest = r.GetProjectPath("") .. "/Bloodshot-" .. preset .. "-" .. r.genGuid(""):gsub("[{}]", "") .. ".mp4"
   local offset = r.GetMediaItemTakeInfo_Value(take, "D_STARTOFFS")
   local duration = r.GetMediaItemInfo_Value(item, "D_LENGTH")
   local cmd = table.concat({"/usr/bin/python3", quote(worker), quote(path), quote(dest),
-    tostring(offset), tostring(duration), preset, percent}, " ")
+    tostring(offset), tostring(duration), recipe}, " ")
   local result = r.ExecProcess(cmd, 0)
   assert(result:match("^0\n") and r.file_exists(dest), "Render failed:\n" .. result:sub(-1500))
   local media = assert(r.PCM_Source_CreateFromFile(dest), "REAPER cannot open " .. dest)
@@ -43,7 +55,7 @@ local function run()
     if added then r.Undo_DoUndo2(0) end
     error("Could not attach the rendered take.")
   end
-  r.GetSetMediaItemTakeInfo_String(added, "P_NAME", "Bloodshot: "..preset.." "..percent.."%", true)
+  r.GetSetMediaItemTakeInfo_String(added, "P_NAME", "Bloodshot: "..table.concat(labels," + "), true)
   r.SetActiveTake(added)
   r.UpdateItemInProject(item)
   r.Undo_EndBlock(title, -1)

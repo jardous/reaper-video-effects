@@ -35,7 +35,7 @@ const clap_plugin_descriptor_t descriptor = {CLAP_VERSION,
                                              "",
                                              "",
                                              "",
-                                             "1.2.0",
+                                             "1.3.0",
                                              "Live Vulkan color and text for REAPER",
                                              features};
 struct Control {
@@ -66,6 +66,10 @@ enum Param {
   Mix,
   Scale,
   Speed,
+  Overlay,
+  OverlayMix,
+  OverlayScale,
+  OverlaySpeed,
   Count
 };
 constexpr const char *styles[] = {"Classic",    "Cinema serif", "Outline",   "Neon",
@@ -77,6 +81,8 @@ constexpr const char *transitions[] = {"Off",    "Dissolve", "Diagonal", "Iris",
 constexpr const char *targets[] = {"Second input", "Black"};
 constexpr const char *looks[] = {"Off",        "Prism Split", "Kaleidoscope", "Liquid Glass", "VHS",
                                  "Neon Edges", "Halftone",    "Thermal",      "Starburst"};
+constexpr const char *overlays[] = {"Off", "Embers", "Snow", "Rain", "Bokeh",
+                                    "Aurora", "Laser Fan", "Film Burn", "Hyperspace"};
 constexpr Control controls[Count] = {{"Exposure", .5},
                                      {"Contrast", .5},
                                      {"Saturation", .5},
@@ -98,7 +104,11 @@ constexpr Control controls[Count] = {{"Exposure", .5},
                                      {"Creative effect", 0, looks},
                                      {"Effect mix", 1},
                                      {"Effect scale", .5},
-                                     {"Motion speed", .5}};
+                                     {"Motion speed", .5},
+                                     {"Overlay", 0, overlays},
+                                     {"Overlay mix", .75},
+                                     {"Overlay scale", .5},
+                                     {"Overlay speed", .5}};
 /** @brief CLAP controls and REAPER envelopes share the same plain range. */
 double maximum(int id) { return controls[id].choices.empty() ? 1. : controls[id].choices.size() - 1.; }
 /** @brief Normalize a host value once, before selecting a shader or interpolating a slider. */
@@ -106,7 +116,7 @@ double normalized(int id, double plain) { return std::clamp(plain / maximum(id),
 /** @brief Resolve a video-time menu selection to its shader index. */
 int choice(int id, double value) { return int(std::round(value * maximum(id))); }
 struct Saved {
-  char tag[8] = "LGv3";
+  char tag[8] = "LGv4";
   double values[Style]{};
   char text[1024]{};
   double extra[Count - Style]{};
@@ -183,6 +193,10 @@ Frame *processFrame(Video *proc, const double *params, int n, double projectTime
     g.scale = v[Scale];
     // Use project time so scrubbing and offline rendering reproduce the same motion.
     g.time = projectTime * (2 * v[Speed]);
+    g.overlay = choice(Overlay, v[Overlay]);
+    g.overlayMix = v[OverlayMix];
+    g.overlayScale = v[OverlayScale];
+    g.overlayTime = projectTime * (2 * v[OverlaySpeed]);
     g.wet = params && n > 0 ? std::clamp(params[0], 0., 1.) : 1.;
     std::unique_ptr<Frame, Release> next;
     SecondFrame second;
@@ -348,8 +362,10 @@ bool load(Plugin p, const clap_istream_t *stream) {
       return false;
     offset += n;
     if (offset == offsetof(Saved, extra)) {
-      if (!std::memcmp(state.tag, "LGv3", 5))
+      if (!std::memcmp(state.tag, "LGv4", 5))
         required = sizeof(state);
+      else if (!std::memcmp(state.tag, "LGv3", 5))
+        required += (Overlay - Style) * sizeof(double);
       else if (!std::memcmp(state.tag, "LGv2", 5))
         required += (Look - Style) * sizeof(double);
       else if (std::memcmp(state.tag, "LGv1", 5))

@@ -9,6 +9,8 @@ struct Grade {
   float progress = 0, softness = .25f, reveal = 1;
   int look = 0;
   float mix = 1, scale = .5f, time = 0;
+  int overlay = 0;
+  float overlayMix = .75f, overlayScale = .5f, overlayTime = 0;
 };
 
 struct SecondFrame {
