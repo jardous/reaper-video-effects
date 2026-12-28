@@ -1,7 +1,7 @@
--- @description Bloodshot: Render editing effect as new take
+-- @description Bloodshot: Render video effect as new take
 local r = reaper
-local title = "Bloodshot editing effects"
-local worker = os.getenv("HOME") .. "/Projects/reaper-editing-effects/render_take.py"
+local title = "Bloodshot video effects"
+local worker = os.getenv("HOME") .. "/Projects/reaper-video-effects/render_take.py"
 
 --- Quote one argument for REAPER's direct process launcher.
 local function quote(value)

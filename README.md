@@ -1,4 +1,4 @@
-# REAPER Editing Effects
+# REAPER Video Effects
 
 ## Video demos
 
@@ -22,7 +22,7 @@ Try the effects on the AI-generated source clips: [striped guitar](demo/Media/Sh
 
 Open [the example project](demo/LiveGrade.rpp) or [watch the REAPER recording](demo/LiveGrade-in-REAPER.mp4). The project uses a silent AI-generated guitar clip in `demo/Media`. Keep that directory beside the project.
 
-1. On a video track, open **FX > Add**, search for **LiveGrade** and choose **CLAP: LiveGrade (Editing Effects)**. If REAPER was already running during installation, rescan CLAP plugins or restart it.
+1. On a video track, open **FX > Add**, search for **LiveGrade** and choose **CLAP: LiveGrade (Video Effects)**. If REAPER was already running during installation, rescan CLAP plugins or restart it.
 2. Open **View > Video** (`Shift+V`) and start playback. Drag Exposure, Contrast, Saturation, Warmth or Vignette. Their defaults preserve the original image.
 3. Use **Text overlay > Edit...** and type a title. Press Enter. The dropdown returns to Title. Edit again and clear the field to remove the title.
 4. Adjust text size, horizontal and vertical position, opacity, and background darkness. Use **Param > Show track envelope** on a slider to animate it. For different words at different times, use separate instances with their text opacity envelopes.
@@ -67,11 +67,11 @@ Titles appear over the finished transition. Each instance stores one line of tex
 
 ## Bloodshot action (Linux)
 
-Save the project in a writable folder. Select one normal-speed, constant-frame-rate H.264 MP4 item and press `?` to open the Actions list. Run **Bloodshot: Render editing effect as new take**. Enter `warm`, `cool`, `lift`, `contrast`, `blur` or `grain` and a strength from 1 to 100. REAPER waits for the render, so try a short selection split into its own item first.
+Save the project in a writable folder. Select one normal-speed, constant-frame-rate H.264 MP4 item and press `?` to open the Actions list. Run **Bloodshot: Render video effect as new take**. Enter `warm`, `cool`, `lift`, `contrast`, `blur` or `grain` and a strength from 1 to 100. REAPER waits for the render, so try a short selection split into its own item first.
 
 The action renders the source trim, rounded to video frames. It does not bake in REAPER FX, fades or take settings. It writes a new MP4 in the project media directory and activates it as a new take. The first audio stream is trimmed and re-encoded to AAC when present. Use `T` to cycle takes or Undo to revert the item. Undo leaves the rendered file on disk.
 
-The action uses `~/Projects/reaper-editing-effects/render_take.py`, `~/Projects/bloodshot/target/bloodshot`, WGPU under `target/wgpu-29`, Vulkan and system FFmpeg 9.1. Keep both project folders in place. To register manually use Actions > Show action list > New action > Load ReaScript and choose `Bloodshot.lua`. The render tests require these dependencies.
+The action uses `~/Projects/reaper-video-effects/render_take.py`, `~/Projects/bloodshot/target/bloodshot`, WGPU under `target/wgpu-29`, Vulkan and system FFmpeg 9.1. Keep both project folders in place. To register manually use Actions > Show action list > New action > Load ReaScript and choose `Bloodshot.lua`. The render tests require these dependencies.
 
 ## Native Video Processor chains
 

@@ -31,7 +31,7 @@ constexpr const char *features[] = {CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGI
 const clap_plugin_descriptor_t descriptor = {CLAP_VERSION,
                                              "local.reaper.livegrade",
                                              "LiveGrade",
-                                             "Editing Effects",
+                                             "Video Effects",
                                              "",
                                              "",
                                              "",

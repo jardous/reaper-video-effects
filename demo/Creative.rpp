@@ -143,7 +143,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: LiveGrade (Editing Effects)" local.reaper.livegrade ""
+      <CLAP "CLAP: LiveGrade (Video Effects)" local.reaper.livegrade ""
         CFG 4 0 0 ""
         <STATE
           TEd2MwAAAAAAAAAAAADgPwAAAAAAAOA/AAAAAAAA4D8AAAAAAADgPwAAAAAAAAAAAAAAAAAA8D9I4XoUrkfRPwrXo3A9Crc/cT0K16Nw7T+4HoXrUbi+PwAAAAAAAAAA
